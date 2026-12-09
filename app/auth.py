@@ -1,16 +1,21 @@
 import hashlib
 
-from fastapi import Header, HTTPException, Request
+from fastapi import HTTPException, Request, Security
+from fastapi.security import APIKeyHeader
 
 from app import ratelimit
 from app.db import get_conn
+
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 def hash_key(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def require_api_key(request: Request, x_api_key: str | None = Header(default=None)) -> dict:
+def require_api_key(
+    request: Request, x_api_key: str | None = Security(api_key_header)
+) -> dict:
     if not x_api_key:
         raise HTTPException(status_code=401, detail="Missing API key")
     with get_conn() as conn:
