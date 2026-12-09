@@ -5,3 +5,4 @@ data.db
 GIT_VERSION
 *.pem
 *.pem
+password_db.txt
