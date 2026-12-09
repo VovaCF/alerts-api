@@ -4,3 +4,4 @@ data.db
 .env
 GIT_VERSION
 *.pem
+*.pem
