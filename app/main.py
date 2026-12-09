@@ -2,15 +2,20 @@ import logging
 import threading
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
 
 from app import collector
-from app.auth import require_api_key
 from app.db import get_conn, init_db
+from app.routes import router
 from app.version import APP_VERSION, GIT_HASH
 
 logging.basicConfig(level=logging.INFO)
 init_db()
+
+
+class UTF8JSONResponse(JSONResponse):
+    media_type = "application/json; charset=utf-8"
 
 
 @asynccontextmanager
@@ -22,7 +27,12 @@ async def lifespan(app: FastAPI):
     stop.set()
 
 
-app = FastAPI(title="Alerts API", version=APP_VERSION, lifespan=lifespan)
+app = FastAPI(
+    title="Alerts API",
+    version=APP_VERSION,
+    lifespan=lifespan,
+    default_response_class=UTF8JSONResponse,
+)
 
 
 # службові ендпоінти: без ключа
@@ -40,23 +50,5 @@ def version():
     return {"version": APP_VERSION, "git": GIT_HASH}
 
 
-# основні ендпоінти: усі під ключем
-protected = APIRouter(dependencies=[Depends(require_api_key)])
-
-
-@protected.get("/ping")
-def ping():
-    return {"pong": True}
-
-
-@protected.get("/alerts/active")
-def active_alerts():
-    with get_conn() as conn:
-        return conn.execute(
-            """SELECT e.region_id, r.name, e.alert_type, e.started_at
-               FROM alert_events e JOIN regions r ON r.id = e.region_id
-               WHERE e.ended_at IS NULL ORDER BY r.name"""
-        ).fetchall()
-
-
-app.include_router(protected)
+# усі основні ендпоінти: під ключем (див. app/routes.py)
+app.include_router(router)

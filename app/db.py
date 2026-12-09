@@ -55,3 +55,13 @@ def init_db() -> None:
                 last_error_at TIMESTAMPTZ
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS subscriptions (
+                id SERIAL PRIMARY KEY,
+                api_key_id INTEGER NOT NULL REFERENCES api_keys(id),
+                region_id TEXT NOT NULL REFERENCES regions(id),
+                active BOOLEAN NOT NULL DEFAULT TRUE,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                UNIQUE (api_key_id, region_id)
+            )
+        """)
