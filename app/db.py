@@ -23,3 +23,35 @@ def init_db() -> None:
                 revoked BOOLEAN NOT NULL DEFAULT FALSE
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS regions (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                name_en TEXT NOT NULL DEFAULT ''
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS alert_events (
+                id SERIAL PRIMARY KEY,
+                region_id TEXT NOT NULL REFERENCES regions(id),
+                alert_type TEXT NOT NULL,
+                started_at TIMESTAMPTZ NOT NULL,
+                ended_at TIMESTAMPTZ
+            )
+        """)
+        conn.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS uq_open_alert
+            ON alert_events (region_id, alert_type) WHERE ended_at IS NULL
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS ix_alert_region_time
+            ON alert_events (region_id, started_at)
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS collector_state (
+                id INTEGER PRIMARY KEY,
+                last_success TIMESTAMPTZ,
+                last_error TEXT,
+                last_error_at TIMESTAMPTZ
+            )
+        """)
