@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тривоги: стан і статистика</title>
+<style>
+:root{
+  --bg:#eef1f4; --panel:#fff; --ink:#18242f; --muted:#5b6b79; --line:#cdd6de;
+  --accent:#1f4f7a; --alert:#b3261e; --alert-bg:#fbe9e7; --ok:#2e6b4a;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#10171d; --panel:#18222b; --ink:#e6edf3; --muted:#92a3b2; --line:#2b3a47;
+        --accent:#7fb2e0; --alert:#ff8a80; --alert-bg:#3a1f1d; --ok:#7fd1a0;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:16px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+header,main{max-width:1040px;margin:0 auto;padding:0 20px}
+header{padding-top:28px}
+h1{font-size:1.9rem;line-height:1.2;margin:0 0 4px;font-weight:700}
+.lead{margin:0 0 18px;color:var(--muted);max-width:60ch}
+h2{font-size:1.1rem;margin:0 0 12px}
+.keybar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px 14px;
+  background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.keybar label{font-weight:600}
+input,select,button{font:inherit;color:inherit}
+input,select{padding:7px 10px;background:var(--bg);border:1px solid var(--line);border-radius:4px}
+input[type=password]{flex:1;min-width:200px}
+button{padding:7px 14px;border:1px solid var(--accent);background:var(--accent);
+  color:#fff;border-radius:4px;cursor:pointer}
+@media (prefers-color-scheme:dark){button{color:#10171d}}
+button.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#msg{min-height:1.5em;margin:10px 0;color:var(--alert)}
+main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding-bottom:40px}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:16px}
+.wide{grid-column:1/-1}
+ul{list-style:none;margin:0;padding:0}
+li{padding:9px 0;border-top:1px solid var(--line);display:flex;gap:10px;
+  justify-content:space-between;align-items:baseline;flex-wrap:wrap}
+li:first-child{border-top:0}
+.sub{color:var(--muted);font-size:.9rem}
+.tag{display:inline-block;padding:1px 8px;border-radius:3px;background:var(--alert-bg);
+  color:var(--alert);font-size:.88rem;font-weight:600}
+.state{display:flex;align-items:center;gap:10px;font-size:1.25rem;font-weight:700;margin:8px 0}
+.dot{width:12px;height:12px;border-radius:50%;background:var(--ok)}
+.state.on{color:var(--alert)}
+.state.on .dot{background:var(--alert);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.state.on .dot{animation:none}}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.facts div{padding:8px 10px;border:1px solid var(--line);border-radius:4px}
+.facts b{display:block;font-size:1.2rem}
+.empty{color:var(--muted);margin:0}
+@media (max-width:720px){main{grid-template-columns:1fr}.facts{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Де зараз тривога</h1>
+  <p class="lead">Дані збираються щохвилини із зовнішнього джерела й зберігаються в нашій базі. Тут видно поточний стан, історію та статистику по областях.</p>
+  <div class="keybar">
+    <label for="key">Ключ API</label>
+    <input id="key" type="password" autocomplete="off" placeholder="Вставте ключ">
+    <button id="save">Застосувати</button>
+  </div>
+  <div id="msg" role="status" aria-live="polite"></div>
+</header>
+
+<main>
+  <section>
+    <h2>Активні тривоги</h2>
+    <ul id="active"></ul>
+  </section>
+
+  <section>
+    <h2>Область</h2>
+    <div class="row">
+      <select id="region" aria-label="Область"></select>
+      <select id="period" aria-label="Період">
+        <option value="day">24 години</option>
+        <option value="week" selected>7 днів</option>
+        <option value="month">30 днів</option>
+      </select>
+    </div>
+    <div id="status"></div>
+    <div id="stats"></div>
+  </section>
+
+  <section>
+    <h2>Найдовші тривоги за період</h2>
+    <ul id="top"></ul>
+  </section>
+
+  <section>
+    <h2>Мої підписки</h2>
+    <div class="row"><button id="subscribe" class="ghost">Підписатися на вибрану область</button></div>
+    <ul id="subs"></ul>
+    <h2 style="margin-top:16px">Події за добу по підписках</h2>
+    <ul id="feed"></ul>
+  </section>
+</main>
+
+<script>
+const API = "https://api.volodymyr-boriak.politechlinux.webuniverseua.com";
+const TYPES = {AIR:"Повітряна тривога",ARTILLERY:"Артилерійський обстріл",URBAN_FIGHTS:"Вуличні бої",
+  CHEMICAL:"Хімічна загроза",NUCLEAR:"Ядерна загроза",UNKNOWN:"Невідома загроза"};
+const $ = id => document.getElementById(id);
+let key = "";
+try { key = sessionStorage.getItem("apikey") || ""; } catch (e) {}
+$("key").value = key;
+
+function h(tag, props, ...kids){
+  const e = document.createElement(tag);
+  Object.assign(e, props || {});
+  kids.flat().forEach(k => e.append(k));
+  return e;
+}
+function say(text){ $("msg").textContent = text || ""; }
+function dur(sec){
+  const m = Math.round(sec / 60), hh = Math.floor(m / 60);
+  return hh ? hh + " год " + (m % 60) + " хв" : m + " хв";
+}
+function when(iso){ return new Date(iso).toLocaleString("uk-UA",{dateStyle:"short",timeStyle:"short"}); }
+function fill(ul, items, build, emptyText){
+  ul.replaceChildren();
+  if (!items.length){ ul.append(h("li", {}, h("p", {className:"empty", textContent: emptyText}))); return; }
+  items.forEach(i => ul.append(build(i)));
+}
+
+async function api(path, opts = {}){
+  if (!key) throw new Error("Вставте ключ API і натисніть «Застосувати».");
+  let r;
+  try {
+    r = await fetch(API + path, {...opts, headers:{"X-API-Key":key,"Content-Type":"application/json"}});
+  } catch (e) { throw new Error("Немає з'єднання з API."); }
+  if (r.status === 401) throw new Error("Ключ API не підходить. Перевірте, що він скопійований повністю.");
+  if (r.status === 429) throw new Error("Забагато запитів. Повторіть через " + (r.headers.get("Retry-After") || "кілька") + " с.");
+  if (r.status === 204) return null;
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || "Помилка " + r.status);
+  return data;
+}
+async function guard(fn){ try { say(""); await fn(); } catch (e) { say(e.message); } }
+
+async function loadActive(){
+  const rows = await api("/alerts/active");
+  fill($("active"), rows, a => h("li", {},
+    h("span", {}, a.name, h("br"), h("span", {className:"sub", textContent:"з " + when(a.started_at)})),
+    h("span", {className:"tag", textContent: TYPES[a.alert_type] || a.alert_type})),
+    "Зараз активних тривог немає.");
+}
+
+async function loadRegions(){
+  const rows = await api("/regions");
+  const sel = $("region"), prev = sel.value;
+  sel.replaceChildren(...rows.map(r => h("option", {value:r.id, textContent:r.name})));
+  if (prev) sel.value = prev;
+  if (rows.length) await loadRegion();
+  else { $("status").replaceChildren(h("p", {className:"empty", textContent:"Довідник областей наповнюється, коли збирач бачить тривоги."})); $("stats").replaceChildren(); }
+}
+
+async function loadRegion(){
+  const id = $("region").value, period = $("period").value;
+  if (!id) return;
+  const [st, stats] = await Promise.all([api("/regions/" + id + "/status"), api("/regions/" + id + "/stats?period=" + period)]);
+  const on = st.alert;
+  $("status").replaceChildren(h("div", {className:"state" + (on ? " on" : "")},
+    h("span", {className:"dot"}), on ? "Тривога триває" : "Тривоги немає"));
+  $("stats").replaceChildren(h("div", {className:"facts"},
+    h("div", {}, h("b", {textContent:stats.alerts_count}), "тривог"),
+    h("div", {}, h("b", {textContent:dur(stats.total_seconds)}), "сумарно"),
+    h("div", {}, h("b", {textContent:dur(stats.average_seconds)}), "в середньому")));
+}
+
+async function loadTop(){
+  const rows = await api("/stats/top?period=" + $("period").value + "&limit=5");
+  fill($("top"), rows, r => h("li", {}, h("span", {textContent:r.name}),
+    h("span", {className:"sub", textContent: dur(r.total_seconds) + ", " + r.alerts_count + " шт."})),
+    "За цей період даних ще немає.");
+}
+
+async function loadSubs(){
+  const [subs, feed] = await Promise.all([api("/subscriptions"), api("/subscriptions/feed")]);
+  fill($("subs"), subs, s => h("li", {}, h("span", {textContent:s.name}),
+    h("button", {className:"ghost", textContent:"Видалити", onclick:() => guard(async () => {
+      await api("/subscriptions/" + s.id, {method:"DELETE"}); await loadSubs(); })})),
+    "Підписок немає. Виберіть область і натисніть «Підписатися».");
+  fill($("feed"), feed, e => h("li", {},
+    h("span", {}, e.name, h("br"), h("span", {className:"sub", textContent: TYPES[e.alert_type] || e.alert_type})),
+    h("span", {className:"sub", textContent: e.ended_at ? "завершено " + when(e.ended_at) : "з " + when(e.started_at)})),
+    "За останню добу подій по ваших областях не було.");
+}
+
+const loadAll = () => guard(async () => {
+  await loadActive(); await loadRegions(); await loadTop(); await loadSubs();
+});
+
+$("save").onclick = () => {
+  key = $("key").value.trim();
+  try { sessionStorage.setItem("apikey", key); } catch (e) {}
+  loadAll();
+};
+$("region").onchange = () => guard(loadRegion);
+$("period").onchange = () => guard(async () => { await loadRegion(); await loadTop(); });
+$("subscribe").onclick = () => guard(async () => {
+  const id = $("region").value;
+  if (!id) throw new Error("Спершу виберіть область.");
+  try { await api("/subscriptions", {method:"POST", body: JSON.stringify({region_id:id})}); }
+  catch (e) { if (!/Already/.test(e.message)) throw e; throw new Error("Ви вже підписані на цю область."); }
+  await loadSubs();
+});
+
+if (key) loadAll();
+setInterval(() => { if (key) guard(loadActive); }, 60000);
+</script>
+</body>
+</html>
