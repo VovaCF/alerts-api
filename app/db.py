@@ -65,3 +65,17 @@ def init_db() -> None:
                 UNIQUE (api_key_id, region_id)
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS request_log (
+                id BIGSERIAL PRIMARY KEY,
+                api_key_id INTEGER REFERENCES api_keys(id),
+                method TEXT NOT NULL,
+                path TEXT NOT NULL,
+                status INTEGER NOT NULL,
+                ts TIMESTAMPTZ NOT NULL DEFAULT now()
+            )
+        """)
+        conn.execute("""
+            CREATE INDEX IF NOT EXISTS ix_request_log_key_ts
+            ON request_log (api_key_id, ts)
+        """)

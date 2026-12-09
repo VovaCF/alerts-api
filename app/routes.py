@@ -225,3 +225,14 @@ def delete_subscription(sub_id: int, key: dict = Depends(require_api_key)):
     if row is None:
         raise HTTPException(status_code=404, detail="Subscription not found")
     return Response(status_code=204)
+
+
+@router.get("/usage")
+def usage(key: dict = Depends(require_api_key)):
+    with get_conn() as conn:
+        return conn.execute(
+            """SELECT path, COUNT(*) AS requests FROM request_log
+               WHERE api_key_id = %s AND ts >= now() - interval '1 hour'
+               GROUP BY path ORDER BY requests DESC""",
+            (key["id"],),
+        ).fetchall()
