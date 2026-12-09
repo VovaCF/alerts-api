@@ -27,7 +27,8 @@ def _since(period: str) -> datetime:
 
 def _get_region(conn, region_id: str) -> dict:
     row = conn.execute(
-        "SELECT id, name, name_en FROM regions WHERE id = %s", (region_id,)
+        "SELECT id, name, name_en FROM regions WHERE id = %s AND is_oblast",
+        (region_id,),
     ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Region not found")
@@ -46,7 +47,7 @@ def active_alerts():
         return conn.execute(
             """SELECT e.region_id, r.name, e.alert_type, e.started_at
                FROM alert_events e JOIN regions r ON r.id = e.region_id
-               WHERE e.ended_at IS NULL ORDER BY r.name"""
+               WHERE e.ended_at IS NULL AND r.is_oblast ORDER BY r.name"""
         ).fetchall()
 
 
@@ -54,7 +55,7 @@ def active_alerts():
 def list_regions():
     with get_conn() as conn:
         return conn.execute(
-            "SELECT id, name, name_en FROM regions ORDER BY name"
+            "SELECT id, name, name_en FROM regions WHERE is_oblast ORDER BY name"
         ).fetchall()
 
 
@@ -131,7 +132,7 @@ def stats_top(period: Period = "week", limit: int = Query(10, ge=1, le=50)):
                           (COALESCE(e.ended_at, now()) - GREATEST(e.started_at, %s)))))::int
                           AS total_seconds
                FROM alert_events e JOIN regions r ON r.id = e.region_id
-               WHERE COALESCE(e.ended_at, now()) > %s
+               WHERE r.is_oblast AND COALESCE(e.ended_at, now()) > %s
                GROUP BY e.region_id, r.name
                ORDER BY total_seconds DESC LIMIT %s""",
             (since, since, limit),
@@ -143,9 +144,10 @@ def stats_by_hour(period: Period = "week"):
     since = _since(period)
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT EXTRACT(HOUR FROM started_at AT TIME ZONE 'Europe/Kyiv')::int AS hour,
+            """SELECT EXTRACT(HOUR FROM e.started_at AT TIME ZONE 'Europe/Kyiv')::int AS hour,
                       COUNT(*) AS alerts_count
-               FROM alert_events WHERE started_at >= %s
+               FROM alert_events e JOIN regions r ON r.id = e.region_id
+               WHERE r.is_oblast AND e.started_at >= %s
                GROUP BY hour ORDER BY hour""",
             (since,),
         ).fetchall()

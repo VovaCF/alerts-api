@@ -27,22 +27,28 @@ def run_once() -> None:
     states = fetch_states()
     now = datetime.now(timezone.utc)
 
-    names: dict[str, tuple[str, str]] = {}
-    active: set[tuple[str, str]] = set()
-    for reg in states:
-        rid = reg["regionId"]
-        names[rid] = (reg.get("regionName", ""), reg.get("regionEngName", ""))
-        for alert in reg.get("activeAlerts", []):
-            active.add((rid, alert["type"]))
-
     with get_conn() as conn:
-        for rid, (name, name_en) in names.items():
+        # довідник областей наповнює seed_regions.py; решту (міста, Крим) ігноруємо
+        allowed = {
+            r["id"] for r in conn.execute("SELECT id FROM regions WHERE is_oblast").fetchall()
+        }
+        if allowed:
+            states = [s for s in states if s["regionId"] in allowed]
+        else:
+            log.warning("regions directory is empty: run seed_regions.py")
+
+        active: set[tuple[str, str]] = set()
+        for reg in states:
+            rid = reg["regionId"]
             conn.execute(
                 """INSERT INTO regions (id, name, name_en) VALUES (%s, %s, %s)
                    ON CONFLICT (id) DO UPDATE
                    SET name = EXCLUDED.name, name_en = EXCLUDED.name_en""",
-                (rid, name, name_en),
+                (rid, reg.get("regionName", ""), reg.get("regionEngName", "")),
             )
+            for alert in reg.get("activeAlerts", []):
+                active.add((rid, alert["type"]))
+
         rows = conn.execute(
             "SELECT region_id, alert_type FROM alert_events WHERE ended_at IS NULL"
         ).fetchall()

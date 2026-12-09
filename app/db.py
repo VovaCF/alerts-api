@@ -30,6 +30,9 @@ def init_db() -> None:
                 name_en TEXT NOT NULL DEFAULT ''
             )
         """)
+        conn.execute(
+            "ALTER TABLE regions ADD COLUMN IF NOT EXISTS is_oblast BOOLEAN NOT NULL DEFAULT FALSE"
+        )
         conn.execute("""
             CREATE TABLE IF NOT EXISTS alert_events (
                 id SERIAL PRIMARY KEY,
