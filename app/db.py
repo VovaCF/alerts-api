@@ -33,6 +33,13 @@ def init_db() -> None:
         conn.execute(
             "ALTER TABLE regions ADD COLUMN IF NOT EXISTS is_oblast BOOLEAN NOT NULL DEFAULT FALSE"
         )
+        # район / громада / місто -> область, до якої вони належать
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS region_map (
+                id TEXT PRIMARY KEY,
+                state_id TEXT NOT NULL
+            )
+        """)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS alert_events (
                 id SERIAL PRIMARY KEY,
@@ -42,6 +49,12 @@ def init_db() -> None:
                 ended_at TIMESTAMPTZ
             )
         """)
+        conn.execute(
+            "ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS partial BOOLEAN NOT NULL DEFAULT FALSE"
+        )
+        conn.execute(
+            "ALTER TABLE alert_events ADD COLUMN IF NOT EXISTS areas TEXT NOT NULL DEFAULT ''"
+        )
         conn.execute("""
             CREATE UNIQUE INDEX IF NOT EXISTS uq_open_alert
             ON alert_events (region_id, alert_type) WHERE ended_at IS NULL

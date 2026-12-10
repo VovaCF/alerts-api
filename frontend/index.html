@@ -149,8 +149,9 @@ async function guard(fn){ try { say(""); await fn(); } catch (e) { say(e.message
 async function loadActive(){
   const rows = await api("/alerts/active");
   fill($("active"), rows, a => h("li", {},
-    h("span", {}, a.name, h("br"), h("span", {className:"sub", textContent:"з " + when(a.started_at)})),
-    h("span", {className:"tag", textContent: TYPES[a.alert_type] || a.alert_type})),
+    h("span", {}, a.name, h("br"), h("span", {className:"sub",
+      textContent:"з " + when(a.started_at) + (a.partial && a.areas ? " · " + a.areas : "")})),
+    h("span", {className:"tag", textContent: (TYPES[a.alert_type] || a.alert_type) + (a.partial ? " (частково)" : "")})),
     "Зараз активних тривог немає.");
 }
 
@@ -168,8 +169,11 @@ async function loadRegion(){
   if (!id) return;
   const [st, stats] = await Promise.all([api("/regions/" + id + "/status"), api("/regions/" + id + "/stats?period=" + period)]);
   const on = st.alert;
+  const whole = st.alerts.some(x => !x.partial);
+  const parts = st.alerts.filter(x => x.partial && x.areas).map(x => x.areas).join(", ");
   $("status").replaceChildren(h("div", {className:"state" + (on ? " on" : "")},
-    h("span", {className:"dot"}), on ? "Тривога триває" : "Тривоги немає"));
+    h("span", {className:"dot"}), on ? (whole ? "Тривога в області" : "Тривога в частині області") : "Тривоги немає"),
+    ...(on && parts ? [h("p", {className:"sub", textContent:"Де саме: " + parts})] : []));
   $("stats").replaceChildren(h("div", {className:"facts"},
     h("div", {}, h("b", {textContent:stats.alerts_count}), "тривог"),
     h("div", {}, h("b", {textContent:dur(stats.total_seconds)}), "сумарно"),

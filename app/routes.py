@@ -45,7 +45,7 @@ def ping():
 def active_alerts():
     with get_conn() as conn:
         return conn.execute(
-            """SELECT e.region_id, r.name, e.alert_type, e.started_at
+            """SELECT e.region_id, r.name, e.alert_type, e.started_at, e.partial, e.areas
                FROM alert_events e JOIN regions r ON r.id = e.region_id
                WHERE e.ended_at IS NULL AND r.is_oblast ORDER BY r.name"""
         ).fetchall()
@@ -64,7 +64,7 @@ def region_status(region_id: str):
     with get_conn() as conn:
         region = _get_region(conn, region_id)
         alerts = conn.execute(
-            """SELECT alert_type, started_at FROM alert_events
+            """SELECT alert_type, started_at, partial, areas FROM alert_events
                WHERE region_id = %s AND ended_at IS NULL ORDER BY started_at""",
             (region_id,),
         ).fetchall()
