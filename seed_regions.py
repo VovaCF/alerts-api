@@ -9,6 +9,13 @@ URL = "https://siren.pp.ua/api/v3/regions"
 EXCLUDE = {"9999"}
 
 
+def is_oblast(region: dict) -> bool:
+    # джерело віддає з типом State також міста й тестовий регіон,
+    # тому областями вважаємо записи зі словом «область» та м. Київ
+    name = region.get("regionName", "")
+    return "область" in name or name == "м. Київ"
+
+
 def main() -> None:
     init_db()
     resp = httpx.get(URL, timeout=15)
@@ -17,10 +24,12 @@ def main() -> None:
     items = data.get("states", []) if isinstance(data, dict) else data
     states = [
         x for x in items
-        if x.get("regionType") == "State" and x.get("regionId") not in EXCLUDE
+        if x.get("regionType") == "State"
+        and x.get("regionId") not in EXCLUDE
+        and is_oblast(x)
     ]
     if not states:
-        sys.exit("У відповіді немає регіонів типу State: перевірте формат")
+        sys.exit("У відповіді немає областей: перевірте формат")
 
     with get_conn() as conn:
         conn.execute("UPDATE regions SET is_oblast = FALSE")
